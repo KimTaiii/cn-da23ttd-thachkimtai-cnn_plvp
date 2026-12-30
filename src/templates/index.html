@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PneumoScan | Phân tích X-quang</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="{{ url_for('index') }}" aria-label="Trang chủ PneumoScan">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                    </svg>
+                </span>
+                <span class="brand-name">PneumoScan<span>Bảng phân tích X-quang</span></span>
+            </a>
+            <div class="top-actions">
+                <button type="button" class="user-chip" id="openProfile" aria-label="Đổi mật khẩu">
+                    <span class="avatar">
+                        {% if profile.avatar_filename %}
+                            <img src="{{ url_for('static', filename='avatars/' + profile.avatar_filename) }}" alt="Ảnh đại diện">
+                        {% else %}
+                            {{ full_name[:1]|upper }}
+                        {% endif %}
+                    </span>
+                    <div><small>Xin chào</small><strong>{{ full_name }}</strong></div>
+                </button>
+                <a class="logout-link" href="{{ url_for('logout') }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    Đăng xuất
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">Phòng phân tích</p>
+                <h1>Phân tích ảnh X-quang lồng ngực chẩn đoán bệnh Viêm phổi</h1>
+                <p>Tải ảnh, chọn mô hình và xem kết quả cùng độ tin cậy.</p>
+            </div>
+            <div class="model-summary" aria-label="Trạng thái mô hình">
+                <span class="pulse-dot"></span>
+                {{ loaded_models|length }} mô hình sẵn sàng
+            </div>
+        </div>
+
+        <div class="medical-banner">
+            <span class="medical-banner-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M12 10v6M12 7h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <p><strong>Lưu ý:</strong> Kết quả dự đoán chỉ mang tính chất tham khảo và không hoàn toàn chính xác 100%. Vui lòng tham khảo ý kiến bác sĩ để được chẩn đoán và điều trị chính xác.</p>
+        </div>
+
+        <div class="dashboard-grid">
+            <section class="card analysis-card">
+                <div class="card-header">
+                    <div>
+                        <p class="section-kicker">Bước 1</p>
+                        <h2 class="card-title">Ảnh đầu vào</h2>
+                    </div>
+                    <span class="format-chip">JPG · JPEG · PNG</span>
+                </div>
+                <div class="card-body">
+                    <form method="post" enctype="multipart/form-data" id="analysisForm">
+                        <div class="analysis-layout">
+                            <div class="model-panel">
+                                <label class="field-label" for="model_name">Mô hình dự đoán</label>
+                                <select class="form-select" id="model_name" name="model_name" required>
+                                    <option value="" selected disabled>Chọn mô hình</option>
+                                    <option value="Custom CNN">Custom CNN</option>
+                                    <option value="ResNet50">ResNet50</option>
+                                </select>
+                                <div class="model-list">
+                                    {% for name in ["Custom CNN", "ResNet50"] %}
+                                        <button type="button" class="model-item {{ 'ready' if name in loaded_models else '' }}"
+                                                data-model="{{ name }}" aria-pressed="false"
+                                                {% if name not in loaded_models %}disabled{% endif %}>
+                                            <span class="model-status"></span>
+                                            <div>
+                                                <strong>{{ name }}</strong>
+                                                <small>{{ "Sẵn sàng" if name in loaded_models else "Chưa nạp" }}</small>
+                                            </div>
+                                        </button>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="upload-panel">
+                                <label class="upload-zone" id="uploadZone" for="image">
+                                    <input id="image" name="image" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required>
+                                    <div class="upload-placeholder" id="previewPlaceholder">
+                                        <span class="upload-icon" aria-hidden="true">
+                                            <svg width="25" height="25" viewBox="0 0 24 24" fill="none">
+                                                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                        </span>
+                                        <strong>Kéo thả ảnh X-quang vào đây</strong>
+                                        <span>Hoặc nhấp để chọn tệp từ máy</span>
+                                    </div>
+                                    <img class="preview-image" id="imagePreview" alt="Xem trước ảnh X-quang" hidden>
+                                </label>
+                                <button type="button" class="remove-image" id="removeImage" hidden>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                        <path d="M4 7h16M9 7V4h6v3M8 10v7M12 10v7M16 10v7M6 7l1 13h10l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    Xóa ảnh
+                                </button>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button class="predict-button" type="submit" id="predictButton">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                                <span>Bắt đầu phân tích</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <aside class="card result-card">
+                <div class="card-header">
+                    <div>
+                        <p class="section-kicker">Bước 2</p>
+                        <h2 class="card-title">Kết quả</h2>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if result %}
+                        {% set is_pneumonia = "PNEUMONIA" in result.label %}
+                        <div class="result-panel {{ 'pneumonia' if is_pneumonia else 'normal' }}">
+                            <div class="result-state">
+                                <span class="result-state-dot"></span>
+                                Phân tích hoàn tất
+                            </div>
+                            <div class="result-label">Chẩn đoán dự đoán</div>
+                            <div class="result-value">{{ "Có dấu hiệu viêm phổi" if is_pneumonia else "Không phát hiện dấu hiệu" }}</div>
+                            <div class="confidence-row"><span>Độ tin cậy</span><strong>{{ "%.1f"|format(result.confidence) }}%</strong></div>
+                            <div class="confidence-track"><span style="width: {{ result.confidence }}%"></span></div>
+                            <div class="result-meta">
+                                <span>Mô hình</span>
+                                <strong>{{ result.model_name }}</strong>
+                            </div>
+                            <img class="result-image" src="{{ url_for('static', filename='uploads/' + result.filename) }}" alt="Ảnh vừa phân tích">
+                        </div>
+                    {% else %}
+                        <div class="result-empty">
+                            <span class="result-empty-icon" aria-hidden="true">
+                                <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+                                    <path d="M4 17V7a2 2 0 012-2h12a2 2 0 012 2v10M4 17l5-5 3 3 3-4 5 6M8 8h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </span>
+                            <h3>Chưa có kết quả</h3>
+                            <p>Chọn mô hình và tải ảnh X-quang để bắt đầu phân tích.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </aside>
+
+            <section class="card history-card">
+                <div class="card-header">
+                    <div>
+                        <p class="section-kicker">Dữ liệu gần đây</p>
+                        <h2 class="card-title">10 lần phân tích gần nhất</h2>
+                    </div>
+                    {% if predictions %}
+                        <button type="button" class="delete-selected" id="deleteSelected" hidden>Xóa mục đã chọn</button>
+                    {% endif %}
+                </div>
+                <form method="post" action="{{ url_for('delete_predictions') }}" id="deleteForm">
+                    <div class="table-wrap">
+                        <table class="history-table">
+                            <thead>
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Mô hình</th>
+                                    <th>Kết quả</th>
+                                    <th>Độ tin cậy</th>
+                                    <th>Ảnh</th>
+                                    <th class="check-column">
+                                        <input type="checkbox" id="selectAll" aria-label="Chọn tất cả dữ liệu">
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for prediction in predictions %}
+                                    {% set confidence = prediction.probability * 100 if "PNEUMONIA" in prediction.label else (1 - prediction.probability) * 100 %}
+                                    <tr>
+                                        <td>{{ prediction.created_at }}</td>
+                                        <td>{{ prediction.model_name }}</td>
+                                        <td>
+                                            {% if "PNEUMONIA" in prediction.label %}
+                                                <span class="result-badge badge-pneumonia">Có dấu hiệu viêm phổi</span>
+                                            {% else %}
+                                                <span class="result-badge badge-normal">Không phát hiện dấu hiệu</span>
+                                            {% endif %}
+                                        </td>
+                                        <td><strong>{{ "%.1f"|format(confidence) }}%</strong></td>
+                                        <td>
+                                            <button type="button"
+                                                    class="view-image-button"
+                                                    data-image="{{ url_for('static', filename='uploads/' + prediction.filename) }}"
+                                                    data-time="{{ prediction.created_at }}"
+                                                    aria-label="Xem lại ảnh phân tích lúc {{ prediction.created_at }}">
+                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                    <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke="currentColor" stroke-width="1.8"/>
+                                                    <circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/>
+                                                </svg>
+                                                Xem ảnh
+                                            </button>
+                                        </td>
+                                        <td class="check-column">
+                                            <input type="checkbox" name="prediction_ids" value="{{ prediction.id }}" class="prediction-check" aria-label="Chọn lần dự đoán này">
+                                        </td>
+                                    </tr>
+                                {% else %}
+                                    <tr><td colspan="6" class="empty-table">Chưa có lịch sử phân tích.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <div class="image-modal" id="imageModal" role="dialog" aria-modal="true" aria-labelledby="imageModalTitle" hidden>
+        <button type="button" class="image-modal-backdrop" id="closeImageBackdrop" aria-label="Đóng"></button>
+        <section class="image-modal-dialog">
+            <div class="image-modal-header">
+                <div>
+                    <p class="section-kicker">Lịch sử phân tích</p>
+                    <h2 id="imageModalTitle">Ảnh đã phân tích</h2>
+                    <p id="imageModalTime"></p>
+                </div>
+                <button type="button" class="image-modal-close" id="closeImageModal" aria-label="Đóng">&times;</button>
+            </div>
+            <div class="image-modal-body">
+                <img id="historyImage" alt="Ảnh X-quang đã phân tích">
+            </div>
+        </section>
+    </div>
+
+    <div class="profile-modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle" hidden>
+        <button type="button" class="profile-backdrop" id="closeProfileBackdrop" aria-label="Đóng"></button>
+        <section class="profile-dialog">
+            <div class="profile-dialog-header">
+                <div>
+                    <p class="section-kicker">Tài khoản</p>
+                    <h2 id="profileTitle">Đổi mật khẩu</h2>
+                </div>
+                <button type="button" class="profile-close" id="closeProfile" aria-label="Đóng">&times;</button>
+            </div>
+            <form method="post" action="{{ url_for('update_profile') }}" enctype="multipart/form-data" class="profile-form">
+                <div class="profile-avatar-row">
+                    <span class="profile-avatar-preview">
+                        {% if profile.avatar_filename %}
+                            <img id="avatarPreview" src="{{ url_for('static', filename='avatars/' + profile.avatar_filename) }}" alt="Ảnh đại diện">
+                        {% else %}
+                            <span id="avatarInitial">{{ full_name[:1]|upper }}</span>
+                            <img id="avatarPreview" alt="Ảnh đại diện" hidden>
+                        {% endif %}
+                    </span>
+                    <label class="avatar-upload" for="avatar">Cập nhật ảnh đại diện</label>
+                    <input type="file" id="avatar" name="avatar" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+                </div>
+                <div class="password-section">
+                    <h3>Đổi mật khẩu</h3>
+                    <div class="profile-fields three-fields">
+                        <div class="field">
+                            <label class="field-label" for="currentPassword">Mật khẩu hiện tại</label>
+                            <input class="form-control" id="currentPassword" name="current_password" type="password" autocomplete="current-password">
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="newPassword">Mật khẩu mới</label>
+                            <input class="form-control" id="newPassword" name="new_password" type="password" minlength="6" autocomplete="new-password">
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="confirmPassword">Xác nhận mật khẩu</label>
+                            <input class="form-control" id="confirmPassword" name="confirm_password" type="password" minlength="6" autocomplete="new-password">
+                        </div>
+                    </div>
+                </div>
+                <div class="profile-actions">
+                    <button type="button" class="profile-cancel" id="cancelProfile">Hủy</button>
+                    <button type="submit" class="profile-save">Lưu thay đổi</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+
+<script>
+    const imageInput = document.getElementById("image");
+    const preview = document.getElementById("imagePreview");
+    const placeholder = document.getElementById("previewPlaceholder");
+    const uploadZone = document.getElementById("uploadZone");
+    const removeImage = document.getElementById("removeImage");
+    const form = document.getElementById("analysisForm");
+    const predictButton = document.getElementById("predictButton");
+    const modelSelect = document.getElementById("model_name");
+    const modelItems = Array.from(document.querySelectorAll(".model-item"));
+
+    function selectModel(modelName) {
+        modelSelect.value = modelName;
+        modelItems.forEach(item => {
+            const selected = item.dataset.model === modelName;
+            item.classList.toggle("selected", selected);
+            item.setAttribute("aria-pressed", selected ? "true" : "false");
+        });
+    }
+
+    modelItems.forEach(item => {
+        item.addEventListener("click", function () {
+            selectModel(this.dataset.model);
+        });
+    });
+
+    modelSelect.addEventListener("change", function () {
+        selectModel(this.value);
+    });
+
+    function clearPreview() {
+        imageInput.value = "";
+        preview.removeAttribute("src");
+        preview.hidden = true;
+        placeholder.hidden = false;
+        removeImage.hidden = true;
+    }
+
+    function showPreview(file) {
+        if (!file) {
+            clearPreview();
+            return;
+        }
+        preview.src = URL.createObjectURL(file);
+        preview.hidden = false;
+        placeholder.hidden = true;
+        removeImage.hidden = false;
+    }
+
+    imageInput.addEventListener("change", function () {
+        showPreview(this.files[0]);
+    });
+
+    removeImage.addEventListener("click", function (event) {
+        event.preventDefault();
+        clearPreview();
+    });
+
+    ["dragenter", "dragover"].forEach(name => {
+        uploadZone.addEventListener(name, event => {
+            event.preventDefault();
+            uploadZone.classList.add("dragging");
+        });
+    });
+    ["dragleave", "drop"].forEach(name => {
+        uploadZone.addEventListener(name, event => {
+            event.preventDefault();
+            uploadZone.classList.remove("dragging");
+        });
+    });
+    uploadZone.addEventListener("drop", function (event) {
+        if (event.dataTransfer.files.length) {
+            imageInput.files = event.dataTransfer.files;
+            showPreview(event.dataTransfer.files[0]);
+        }
+    });
+
+    form.addEventListener("submit", function () {
+        if (form.checkValidity()) {
+            predictButton.disabled = true;
+            predictButton.querySelector("span").textContent = "Đang phân tích...";
+        }
+    });
+
+    const selectAll = document.getElementById("selectAll");
+    const predictionChecks = Array.from(document.querySelectorAll(".prediction-check"));
+    const deleteSelected = document.getElementById("deleteSelected");
+    const deleteForm = document.getElementById("deleteForm");
+
+    function updateDeleteButton() {
+        if (!deleteSelected) return;
+        const selectedCount = predictionChecks.filter(check => check.checked).length;
+        deleteSelected.disabled = selectedCount === 0;
+        deleteSelected.hidden = selectedCount === 0;
+        deleteSelected.textContent = selectedCount ? `Xóa ${selectedCount} mục đã chọn` : "Xóa mục đã chọn";
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener("change", function () {
+            predictionChecks.forEach(check => { check.checked = selectAll.checked; });
+            updateDeleteButton();
+        });
+    }
+    predictionChecks.forEach(check => check.addEventListener("change", function () {
+        if (!selectAll) return;
+        selectAll.checked = predictionChecks.length > 0 && predictionChecks.every(item => item.checked);
+        updateDeleteButton();
+    }));
+    if (deleteSelected) {
+        deleteSelected.addEventListener("click", function () {
+            const selectedCount = predictionChecks.filter(check => check.checked).length;
+            if (selectedCount && window.confirm(`Bạn có chắc muốn xóa ${selectedCount} lần dự đoán đã chọn?`)) {
+                deleteForm.submit();
+            }
+        });
+    }
+
+    const imageModal = document.getElementById("imageModal");
+    const historyImage = document.getElementById("historyImage");
+    const imageModalTime = document.getElementById("imageModalTime");
+    const closeImageModal = document.getElementById("closeImageModal");
+    const closeImageBackdrop = document.getElementById("closeImageBackdrop");
+
+    function showHistoryImage(button) {
+        historyImage.src = button.dataset.image;
+        imageModalTime.textContent = `Thời gian: ${button.dataset.time}`;
+        imageModal.hidden = false;
+        document.body.classList.add("modal-open");
+    }
+    function hideHistoryImage() {
+        imageModal.hidden = true;
+        historyImage.removeAttribute("src");
+        document.body.classList.remove("modal-open");
+    }
+    document.querySelectorAll(".view-image-button").forEach(button => {
+        button.addEventListener("click", function () {
+            showHistoryImage(this);
+        });
+    });
+    closeImageModal.addEventListener("click", hideHistoryImage);
+    closeImageBackdrop.addEventListener("click", hideHistoryImage);
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !imageModal.hidden) hideHistoryImage();
+    });
+
+    const profileModal = document.getElementById("profileModal");
+    const openProfile = document.getElementById("openProfile");
+    const closeProfile = document.getElementById("closeProfile");
+    const cancelProfile = document.getElementById("cancelProfile");
+    const closeProfileBackdrop = document.getElementById("closeProfileBackdrop");
+    const avatarInput = document.getElementById("avatar");
+    const avatarPreview = document.getElementById("avatarPreview");
+    const avatarInitial = document.getElementById("avatarInitial");
+
+    function showProfileModal() {
+        profileModal.hidden = false;
+        document.body.classList.add("modal-open");
+    }
+    function hideProfileModal() {
+        profileModal.hidden = true;
+        document.body.classList.remove("modal-open");
+    }
+    openProfile.addEventListener("click", showProfileModal);
+    closeProfile.addEventListener("click", hideProfileModal);
+    cancelProfile.addEventListener("click", hideProfileModal);
+    closeProfileBackdrop.addEventListener("click", hideProfileModal);
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !profileModal.hidden) hideProfileModal();
+    });
+    avatarInput.addEventListener("change", function () {
+        if (!this.files[0]) return;
+        avatarPreview.src = URL.createObjectURL(this.files[0]);
+        avatarPreview.hidden = false;
+        if (avatarInitial) avatarInitial.hidden = true;
+    });
+</script>
+</body>
+</html>

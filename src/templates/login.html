@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Đăng nhập | PneumoScan</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-body">
+<main class="auth-page">
+    <section class="auth-card" aria-labelledby="login-title">
+        <a class="auth-brand" href="{{ url_for('login') }}" aria-label="PneumoScan">
+            <span class="brand-mark" aria-hidden="true">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                </svg>
+            </span>
+            <span>PneumoScan</span>
+        </a>
+
+        <div class="auth-heading">
+            <p class="auth-kicker">Cổng truy cập</p>
+            <h1 id="login-title">Đăng nhập</h1>
+            <p>Tiếp tục vào bảng phân tích X-quang.</p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="auth-flashes">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form method="post" class="auth-form">
+            <div class="field">
+                <label class="field-label" for="username">Tên đăng nhập</label>
+                <input class="form-control" id="username" name="username" autocomplete="username" required autofocus>
+            </div>
+            <div class="field">
+                <div class="field-label-row">
+                    <label class="field-label" for="password">Mật khẩu</label>
+                </div>
+                <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="auth-submit" type="submit">
+                <span>Đăng nhập</span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </button>
+        </form>
+
+        <p class="auth-switch">Chưa có tài khoản? <a href="{{ url_for('register') }}">Tạo tài khoản</a></p>
+    </section>
+</main>
+</body>
+</html>
